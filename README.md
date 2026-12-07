@@ -31,7 +31,7 @@ IntelliAssist AI is an AI-powered document assistant that helps users understand
 
 1. Clone the repository
 
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/adarsh-raj-dev17/IntelliAssist-ai-project.git
 
 2. Open the project folder
 
