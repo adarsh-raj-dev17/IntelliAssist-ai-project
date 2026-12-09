@@ -38,6 +38,7 @@ if not API_KEY:
 
 client = genai.Client(api_key=API_KEY)
 
+# ==========================================
 
 # ==========================================
 # SESSION STATE
