@@ -50,9 +50,6 @@ defaults = {
     "chat_history": [],
     "pdf_names": [],
     "generated_notes": "",
-    "quiz_questions": [],
-    "quiz_answers": {},
-    "quiz_submitted": False,
     "flashcards": [],
     "flashcard_index": 0,
     "flashcard_revealed": False,
@@ -496,98 +493,6 @@ def create_notes_docx(notes):
 
 
 # ==========================================
-# QUIZ GENERATOR
-# ==========================================
-
-def generate_quiz(number_of_questions=5):
-    document_text = "\n\n".join(
-        chunk["text"]
-        for chunk in st.session_state.chunks
-    )
-
-    prompt = f"""
-Create exactly {number_of_questions} multiple-choice questions
-based only on the study material below.
-
-Return ONLY valid JSON in this format:
-
-{{
-  "questions": [
-    {{
-      "question": "Question text",
-      "options": [
-        "Option A",
-        "Option B",
-        "Option C",
-        "Option D"
-      ],
-      "answer": 0,
-      "explanation": "Short explanation"
-    }}
-  ]
-}}
-
-Rules:
-- Exactly four options per question.
-- Answer must be an integer from 0 to 3.
-- Questions must test understanding.
-- Do not include markdown code fences.
-
-STUDY MATERIAL:
-{document_text[:25000]}
-"""
-
-    response = generate_ai_response(prompt)
-
-    try:
-        cleaned = re.sub(
-            r"^```(?:json)?\s*|\s*```$",
-            "",
-            response.strip(),
-            flags=re.IGNORECASE
-        )
-
-        data = json.loads(cleaned)
-        questions = data.get("questions", [])
-
-        valid_questions = []
-
-        for item in questions:
-            if not isinstance(item, dict):
-                continue
-
-            options = item.get("options", [])
-            answer = item.get("answer")
-            question = item.get("question")
-
-            if (
-                isinstance(question, str)
-                and question.strip()
-                and isinstance(options, list)
-                and len(options) == 4
-                and all(isinstance(option, str) for option in options)
-                and isinstance(answer, int)
-                and not isinstance(answer, bool)
-                and 0 <= answer <= 3
-            ):
-                valid_questions.append({
-                    "question": question,
-                    "options": options,
-                    "answer": answer,
-                    "explanation": item.get(
-                        "explanation", ""
-                    )
-                })
-
-        return valid_questions
-
-    except (json.JSONDecodeError, TypeError, AttributeError):
-        raise ValueError(
-            "AI returned an invalid quiz format. Please try again."
-        )
-
-
-# ==========================================
 # FLASHCARD GENERATOR
 # ==========================================
 
@@ -844,9 +749,6 @@ if not st.session_state.document_processed:
     with col2:
         st.markdown(
             """
-            **🧠 Interactive Quiz**
-
-            Test your understanding.
 
             **🃏 Flashcards**
 
@@ -865,11 +767,10 @@ if not st.session_state.document_processed:
 
 else:
 
-    chat_tab, notes_tab, quiz_tab, flashcard_tab, analysis_tab = st.tabs(
+    chat_tab, notes_tab, flashcard_tab, analysis_tab = st.tabs(
         [
             "💬 AI Chat",
             "📝 Study Notes",
-            "🧠 Quiz",
             "🃏 Flashcards",
             "🔍 Sentiment & Intent"
         ]
@@ -1002,147 +903,7 @@ else:
 
 
     # ==========================================
-    # TAB 3 - INTERACTIVE QUIZ
-    # ==========================================
-
-    with quiz_tab:
-
-        st.subheader("🧠 Test Your Knowledge")
-
-        st.write(
-            "Generate a quiz based on your documents."
-        )
-
-        if st.button(
-            "🎯 Generate New Quiz",
-            key="generate_quiz"
-        ):
-
-            try:
-                with st.spinner("Preparing your quiz..."):
-                    questions = generate_quiz(5)
-
-                if not questions:
-                    st.warning(
-                        "No questions were generated. Try again."
-                    )
-
-                else:
-                    for index in range(5):
-                        key = f"quiz_question_{index}"
-
-                        if key in st.session_state:
-                            del st.session_state[key]
-
-                    st.session_state.quiz_questions = questions
-                    st.session_state.quiz_answers = {}
-                    st.session_state.quiz_submitted = False
-
-                    st.rerun()
-
-            except Exception as error:
-                st.error(
-                    f"Quiz generation failed: {error}"
-                )
-
-        if st.session_state.quiz_questions:
-
-            st.divider()
-
-            for index, item in enumerate(
-                st.session_state.quiz_questions
-            ):
-
-                st.markdown(
-                    f"**Q{index + 1}. {item['question']}**"
-                )
-
-                options = item["options"]
-
-                selected = st.radio(
-                    "Choose your answer:",
-                    options=list(range(len(options))),
-                    format_func=lambda x, opts=options: opts[x],
-                    key=f"quiz_question_{index}",
-                    index=None,
-                    disabled=st.session_state.quiz_submitted
-                )
-
-                if selected is not None:
-                    st.session_state.quiz_answers[index] = selected
-
-                if st.session_state.quiz_submitted:
-
-                    correct = item["answer"]
-
-                    if selected == correct:
-                        st.success("Correct answer!")
-
-                    else:
-                        st.error(
-                            f"Correct answer: {options[correct]}"
-                        )
-
-                    if item.get("explanation"):
-                        st.caption(
-                            f"Explanation: {item['explanation']}"
-                        )
-
-                st.divider()
-
-            if not st.session_state.quiz_submitted:
-
-                if st.button(
-                    "✅ Submit Quiz",
-                    key="submit_quiz"
-                ):
-
-                    st.session_state.quiz_submitted = True
-                    st.rerun()
-
-            else:
-
-                total = len(
-                    st.session_state.quiz_questions
-                )
-
-                score = sum(
-                    1
-                    for index, item in enumerate(
-                        st.session_state.quiz_questions
-                    )
-                    if st.session_state.quiz_answers.get(index)
-                    == item["answer"]
-                )
-
-                st.success(
-                    f"Your Score: {score}/{total}"
-                )
-
-                st.caption(
-                    f"Attempted: {len(st.session_state.quiz_answers)}/{total}"
-                )
-
-                if st.button(
-                    "🔄 Try Another Quiz",
-                    key="retry_quiz"
-                ):
-
-                    for index in range(total):
-                        key = f"quiz_question_{index}"
-
-                        if key in st.session_state:
-                            del st.session_state[key]
-
-                    st.session_state.quiz_questions = []
-                    st.session_state.quiz_answers = {}
-                    st.session_state.quiz_submitted = False
-
-                    st.rerun()
-
-
-    # ==========================================
-    # TAB 4 - FLASHCARDS
+    # TAB 3 - FLASHCARDS
     # ==========================================
 
     with flashcard_tab:
@@ -1339,7 +1100,7 @@ st.markdown(
     """
     <div style="text-align:center; color:gray;">
         <p>📚 IntelliAssist AI</p>
-        <p>Your AI-powered study companion.</p>
+        <p>Your AI-powered companion.</p>
     </div>
     """,
     unsafe_allow_html=True
